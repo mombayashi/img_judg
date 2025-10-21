@@ -1,28 +1,57 @@
-import numpy as np
-from tensorflow import keras
-from tensorflow.keras.models import Sequential, Model, load_model
-from PIL import Image
-import sys
+"""Run inference against a trained model for car vs motorbike classification."""
+from __future__ import annotations
 
-# パラメータの初期化
-classes = ["car", "motorbike"]  # クラス分類
-num_classes = len(classes)      # クラス数
-image_size = 224                # 画像サイズ（ピクセル）
+import argparse
 
-# 引数から画像ファイルを参照して読込む
-image = Image.open(sys.argv[1]) # イメージを開く
-image = image.convert("RGB")    # 色の設定
-image = image.resize((image_size,image_size))   # 画像サイズの設定
-data = np.asarray(image) / 255.0     # イメージデータの変換
-X = []  # リスト作成
-X.append(data)
-X = np.array(X) # リストから配列に変換
+from tensorflow.keras.models import load_model
 
-# モデルのロード
-model = load_model('./vgg16_transfer.h5')   # ファイル指定
+from data_utils import DEFAULT_CLASSES, prepare_image_for_inference
 
-result = model.predict([X])[0]  # 推定結果を格納 先頭の値を取得
-predicted = result.argmax() # 大きい値と取り出す
-percentage = int(result[predicted] * 100)   # 推定確立の取得
 
-print(classes[predicted], percentage)   # 推定結果・確率を出力
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=str, help="Path to the image to classify.")
+    parser.add_argument(
+        "--model",
+        type=str,
+        default="vgg16_transfer.h5",
+        help="Keras model file used for inference.",
+    )
+    parser.add_argument(
+        "--image-size",
+        type=int,
+        default=224,
+        help="Image size expected by the model.",
+    )
+    normalize_group = parser.add_mutually_exclusive_group()
+    normalize_group.add_argument(
+        "--normalize",
+        dest="normalize",
+        action="store_true",
+        help="Scale pixel values to the [0, 1] range (default).",
+    )
+    normalize_group.add_argument(
+        "--no-normalize",
+        dest="normalize",
+        action="store_false",
+        help="Keep raw pixel values without scaling.",
+    )
+    parser.set_defaults(normalize=True)
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    model = load_model(args.model)
+    image_array = prepare_image_for_inference(
+        args.image, image_size=args.image_size, normalize=args.normalize
+    )
+    result = model.predict(image_array, verbose=0)[0]
+    predicted_index = int(result.argmax())
+    percentage = int(result[predicted_index] * 100)
+
+    print(DEFAULT_CLASSES[predicted_index], percentage)
+
+
+if __name__ == "__main__":
+    main()
