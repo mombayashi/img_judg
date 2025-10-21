@@ -1,32 +1,78 @@
-#モジュールのインポート
-from PIL import Image
-import os, glob
-import numpy as np
-from sklearn import model_selection
+"""CLI utility to build the training/validation dataset."""
+from __future__ import annotations
 
-# パラメータの初期化
-classes = ["car", "motorbike"]  # クラス分類
-num_classes = len(classes)      # クラス数
-image_size = 150                # 画像サイズ（ピクセル）
+import argparse
+from pathlib import Path
 
-# 画像の読み込み、　NumPy配列への変換
-X = []  # 画像ファイルのリスト
-Y = []  # 正解ラベルのリスト car or motobike(0 or 1)
+from data_utils import DEFAULT_CLASSES, prepare_dataset
 
-for index, classlabel in enumerate(classes):    # enumerate = インデックス番号の付与
-    photos_dir = "./" + classlabel
-    files = glob.glob(photos_dir + "/*.jpg")    # jpgファイルを代入
-    for i, file in enumerate(files):
-        image = Image.open(file)        # ファイルを開く
-        image = image.convert("RGB")    # 色の設定
-        image = image.resize((image_size,image_size))   # 画像サイズの設定
-        data = np.asarray(image) / 255.0    # イメージデータの変換
-        X.append(data)  # リストに追加
-        Y.append(index)
 
-X = np.array(X) # リストから配列に変換
-Y = np.array(Y)
+def build_parser(
+    *,
+    default_image_size: int = 150,
+    default_output: str = "imagefiles.npy",
+    default_normalize: bool = True,
+) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--image-size",
+        type=int,
+        default=default_image_size,
+        help="Target square image size in pixels.",
+    )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=default_output,
+        help="Destination .npy file for the dataset.",
+    )
+    normalize_group = parser.add_mutually_exclusive_group()
+    normalize_group.add_argument(
+        "--normalize",
+        dest="normalize",
+        action="store_true",
+        help="Enable pixel value normalization (divide by 255).",
+    )
+    normalize_group.add_argument(
+        "--no-normalize",
+        dest="normalize",
+        action="store_false",
+        help="Disable pixel value normalization.",
+    )
+    parser.set_defaults(normalize=default_normalize)
+    parser.add_argument(
+        "--test-size",
+        type=float,
+        default=0.25,
+        help="Fraction of samples used for the test split.",
+    )
+    parser.add_argument(
+        "--random-state",
+        type=int,
+        default=None,
+        help="Optional random seed used for shuffling.",
+    )
+    return parser
 
-X_train, X_test, y_train, y_test = model_selection.train_test_split(X, Y)   # 分割してトレーニング用とテスト用に分ける
-xy = (X_train, X_test, y_train, y_test) # １つにまとめる
-np.save("./imagefiles.npy", xy) # 指定フォルダに出力
+
+def run_from_args(args: argparse.Namespace) -> Path:
+    prepare_dataset(
+        classes=DEFAULT_CLASSES,
+        image_size=args.image_size,
+        normalize=args.normalize,
+        output_path=args.output,
+        test_size=args.test_size,
+        random_state=args.random_state,
+    )
+    return Path(args.output)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    output_path = run_from_args(args)
+    print(f"Saved dataset to {output_path.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
